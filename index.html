@@ -36,10 +36,11 @@ const steps=['q1','q2','q3','q4','q5','q6'];
 
 function calc(){let s=0;if(a.q1!==null)s+=a.q1;if(a.q2!==null)s+=a.q2;if(a.q3!==null)s+=a.q3;if(a.q6!==null)s+=a.q6;return s<=3?'balanced':s<=6?'mild':s<=9?'moderate':'intense';}
 
+// --- НОВЫЙ УМНЫЙ АЛГОРИТМ АНАЛИЗА ТЕКСТА ---
 function analyzeText(answers) {
     const categories = {
-        work_money: ['работ', 'деньг', 'заработ', 'карьер', 'офис'],
-        anxiety: ['тревог', 'пережив', 'страх', 'боюсь', 'паник'],
+        work_money: ['работ', 'деньг', 'заработ', 'карьер', 'офис', 'проект'],
+        anxiety: ['тревог', 'пережив', 'страх', 'боюсь', 'паник', 'волну'],
         control: ['контрол', 'порядок', 'план', 'идеальн', 'должн', 'обязан'],
         people: ['люд', 'общ', 'друз', 'семь', 'отношен', 'эмпат', 'мнен'],
         tiredness: ['устал', 'сил', 'выгор', 'измат', 'энерг', 'отдых'],
@@ -57,29 +58,50 @@ function analyzeText(answers) {
     return Object.entries(counts).filter(([_, c]) => c > 0).sort((a,b) => b[1]-a[1]).map(([k, c]) => ({name: names[k], count: c, percent: Math.round((c / answers.length) * 100)}));
 }
 
-// ИСПРАВЛЕНО: Разделены защиты и установки
-function analyzeDefensesAndBeliefs(q4Answers, q5Answers) {
+// Выявляем ВСЕ установки и защиты по маркерам
+function findPatterns(q4Answers, q5Answers) {
     const all = [...q4Answers, ...q5Answers];
-    if (all.length === 0) return { defenses: [], beliefs: [] };
+    if (all.length === 0) return { beliefs: [], defenses: [] };
     
-    const defenses = [];
     const beliefs = [];
+    const defenses = [];
 
-    // Защиты
+    // 1. УСТАНОВКИ (по методичке)
+    const hyper = all.filter(t => /(ответственн|отвечать|за все|должен|должна|обязан|обязана|надо)/i.test(t)); 
+    if (hyper.length) beliefs.push({ title: 'Гиперответственность', count: hyper.length, desc: 'Установка «Я отвечаю за всё, что происходит вокруг». Склонность брать лишнюю нагрузку на себя.', examples: hyper.slice(0, 2) });
+    
+    const control = all.filter(t => /(контрол|идеальн|порядок|планир|всё по плану|нельзя ошибаться)/i.test(t)); 
+    if (control.length) beliefs.push({ title: 'Всё под контролем', count: control.length, desc: 'Установка «Я должен контролировать всё». Страх неопределённости и хаоса.', examples: control.slice(0, 2) });
+    
+    const perfect = all.filter(t => /(идеальн|лучше всех|безупречн|на отлично|без ошибок|идеал)/i.test(t)); 
+    if (perfect.length) beliefs.push({ title: 'Быть идеальным', count: perfect.length, desc: 'Установка «Я должен быть безупречным во всём». Перфекционизм.', examples: perfect.slice(0, 2) });
+    
+    const notGood = all.filter(t => /(недостаточно|не хватает|хуже других|не справлюсь|самозван|не умён|не красив)/i.test(t)); 
+    if (notGood.length) beliefs.push({ title: 'Я недостаточно хорош', count: notGood.length, desc: 'Установка «Я хуже, чем нужно». Заниженная самооценка, синдром самозванца.', examples: notGood.slice(0, 2) });
+    
+    const approval = all.filter(t => /(одобр|понрав|оценят|скажут|подумают|хорошо выгля|согласи|не понрав)/i.test(t)); 
+    if (approval.length) beliefs.push({ title: 'Нужно одобрение', count: approval.length, desc: 'Установка «Я должен всем нравиться». Зависимость от чужого мнения.', examples: approval.slice(0, 2) });
+    
+    const must = all.filter(t => /(должен|обязан|надо|нельзя|следует|положено)/i.test(t)); 
+    if (must.length) beliefs.push({ title: 'Я должен', count: must.length, desc: 'Установка «Всегда есть долг перед кем-то». Жизнь по указке.', examples: must.slice(0, 2) });
+
+    // 2. ЗАЩИТЫ
     const mindReading = all.filter(t => /(подумают|думают обо мне|мнение|считают|кажется, что я|осужд|боюсь показаться)/i.test(t)); 
     if (mindReading.length) defenses.push({ title: 'Чтение мыслей', count: mindReading.length, desc: 'Убеждение: «Я точно знаю, что обо мне думают другие». Высокая чувствительность к чужому мнению.', examples: mindReading.slice(0, 2) });
     
     const deval = all.filter(t => /(ничего не получаю|не получаю|все равно|неважно|недостаточно|плохо|неидеальн|обесцен|не умею|не справляюсь|зря)/i.test(t)); 
-    if (deval.length) defenses.push({ title: 'Обесценивание', count: deval.length, desc: 'Убеждение: «Я недостаточно хорош(а)». Склонность обесценивать свои достижения.', examples: deval.slice(0, 2) });
+    if (deval.length) defenses.push({ title: 'Обесценивание', count: deval.length, desc: 'Убеждение: «Всё плохо, мои достижения ничего не стоят».', examples: deval.slice(0, 2) });
     
-    const cat = all.filter(t => /(катастроф|ужас|кошмар|пропало|конец|все плохо)/i.test(t)); 
+    const cat = all.filter(t => /(катастроф|ужас|кошмар|пропало|конец|все плохо|непереживу)/i.test(t)); 
     if (cat.length) defenses.push({ title: 'Катастрофизация', count: cat.length, desc: 'Убеждение: «Если что-то пойдёт не так, случится непоправимое».', examples: cat.slice(0, 2) });
 
-    // Установки
-    const hyper = all.filter(t => /(ответственн|отвечать|за все|должен|должна|обязан|обязана|надо)/i.test(t)); 
-    if (hyper.length) beliefs.push({ title: 'Гиперответственность', count: hyper.length, desc: 'Установка: «Я отвечаю за всё, что происходит вокруг». Склонность брать на себя лишнюю нагрузку.', examples: hyper.slice(0, 2) });
+    const rational = all.filter(t => /(потому что|объясня|логичн|причин|следствие|из-за этого)/i.test(t)); 
+    if (rational.length) defenses.push({ title: 'Рационализация', count: rational.length, desc: 'Попытка логически объяснить себе поступки и чувства, избегая истинных причин.', examples: rational.slice(0, 2) });
 
-    return { defenses, beliefs };
+    const denial = all.filter(t => /(всё нормально|ничего страшного|ерунда|не проблема|плевать|забей)/i.test(t)); 
+    if (denial.length) defenses.push({ title: 'Отрицание', count: denial.length, desc: 'Игнорирование неприятной реальности, отказ признавать проблему.', examples: denial.slice(0, 2) });
+
+    return { beliefs, defenses };
 }
 
 function drawChart(pc) {
@@ -102,7 +124,7 @@ function exportToWord() {
     const q4List = subs.map(s => s.q4).filter(t => t && t.trim() !== '');
     const q5List = subs.map(s => s.q5).filter(t => t && t.trim() !== '');
     const themes = analyzeText([...q4List, ...q5List]);
-    const { defenses, beliefs } = analyzeDefensesAndBeliefs(q4List, q5List);
+    const { beliefs, defenses } = findPatterns(q4List, q5List);
 
     let html = `
     <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
@@ -119,13 +141,13 @@ function exportToWord() {
         <h2>2. Тематический анализ</h2>
         <ul>${themes.map(t => `<li>${t.name} — <b>${t.count}</b> упоминаний (${t.percent}%)</li>`).join('')}</ul>
 
-        <h2>3. Активные психологические защиты</h2>
-        ${defenses.length > 0 ? defenses.map(d => `
+        <h2>3. Ведущие психологические установки</h2>
+        ${beliefs.length > 0 ? beliefs.map(d => `
             <div class="box"><h3>${d.title} (у ${d.count} чел.)</h3><p>${d.desc}</p><p><i>Примеры:</i></p><ul>${d.examples.map(ex => `<li>«${ex}»</li>`).join('')}</ul></div>
         `).join('') : '<p>Не выявлено.</p>'}
 
-        <h2>4. Ведущие психологические установки</h2>
-        ${beliefs.length > 0 ? beliefs.map(d => `
+        <h2>4. Активные психологические защиты</h2>
+        ${defenses.length > 0 ? defenses.map(d => `
             <div class="box"><h3>${d.title} (у ${d.count} чел.)</h3><p>${d.desc}</p><p><i>Примеры:</i></p><ul>${d.examples.map(ex => `<li>«${ex}»</li>`).join('')}</ul></div>
         `).join('') : '<p>Не выявлено.</p>'}
 
@@ -149,7 +171,7 @@ function exportToWord() {
 function render(){
   const app=document.getElementById('app');
   
-  // ИСПРАВЛЕНО: Умный вход в админку, перехватывает и /admin и #admin
+  // УМНЫЙ ВХОД В АДМИНКУ
   if(location.pathname.includes('admin') || location.hash === '#admin'){
     if(!window.isAdmin){
         const pass = prompt("Введите пароль администратора:");
@@ -167,8 +189,8 @@ function render(){
         const q5Answers = subs.map(s => s.q5).filter(text => text && text.trim() !== '');
         const themes = analyzeText([...q4Answers, ...q5Answers]);
         
-        // ИСПРАВЛЕНО: Получаем разделенные защиты и установки
-        const { defenses, beliefs } = analyzeDefensesAndBeliefs(q4Answers, q5Answers);
+        // Вызываем функцию, которая находит ВСЕ паттерны
+        const { beliefs, defenses } = findPatterns(q4Answers, q5Answers);
 
         overviewHTML = `
         <div class="grid md:grid-cols-2 gap-4 mb-4">
@@ -186,6 +208,7 @@ function render(){
             </div>
         </div>
 
+        <!-- БЛОК УСТАНОВОК -->
         <div class="bg-orange-50 rounded-xl p-6 shadow-sm mb-4 border-l-4 border-orange-500">
             <h3 class="font-semibold mb-2 text-lg text-orange-900">🧠 Ведущие психологические установки</h3>
             <p class="text-sm text-orange-700 mb-4">Алгоритм проанализировал тексты и выявил базовые убеждения (установки).</p>
@@ -202,6 +225,7 @@ function render(){
             ` : '<p class="text-sm text-gray-500 italic">Ярко выраженных установок не найдено.</p>'}
         </div>
 
+        <!-- БЛОК ЗАЩИТ -->
         <div class="bg-rose-50 rounded-xl p-6 shadow-sm mb-4 border-l-4 border-rose-500">
             <h3 class="font-semibold mb-2 text-lg text-rose-900">🛡 Активные психологические защиты</h3>
             <p class="text-sm text-rose-700 mb-4">Алгоритм проанализировал тексты и выявил механизмы, которые психика использует для снижения тревоги.</p>
