@@ -57,15 +57,29 @@ function analyzeText(answers) {
     return Object.entries(counts).filter(([_, c]) => c > 0).sort((a,b) => b[1]-a[1]).map(([k, c]) => ({name: names[k], count: c, percent: Math.round((c / answers.length) * 100)}));
 }
 
-function analyzeDefenses(q4Answers, q5Answers) {
+// ИСПРАВЛЕНО: Разделены защиты и установки
+function analyzeDefensesAndBeliefs(q4Answers, q5Answers) {
     const all = [...q4Answers, ...q5Answers];
-    if (all.length === 0) return [];
+    if (all.length === 0) return { defenses: [], beliefs: [] };
+    
     const defenses = [];
-    const mindReading = all.filter(t => /(подумают|думают обо мне|мнение|считают|кажется, что я|осужд|боюсь показаться)/i.test(t)); if (mindReading.length) defenses.push({ title: 'Чтение мыслей', count: mindReading.length, desc: 'Убеждение: «Я точно знаю, что обо мне думают другие». Высокая чувствительность к чужому мнению.', examples: mindReading.slice(0, 2) });
-    const deval = all.filter(t => /(ничего не получаю|не получаю|все равно|неважно|недостаточно|плохо|неидеальн|обесцен|не умею|не справляюсь|зря)/i.test(t)); if (deval.length) defenses.push({ title: 'Обесценивание', count: deval.length, desc: 'Убеждение: «Я недостаточно хорош(а)». Склонность обесценивать свои достижения.', examples: deval.slice(0, 2) });
-    const hyper = all.filter(t => /(ответственн|отвечать|за все|должен|должна|обязан|обязана|надо)/i.test(t)); if (hyper.length) defenses.push({ title: 'Гиперответственность', count: hyper.length, desc: 'Убеждение: «Я отвечаю за всё, что происходит вокруг». Склонность брать на себя лишнюю нагрузку.', examples: hyper.slice(0, 2) });
-    const cat = all.filter(t => /(катастроф|ужас|кошмар|пропало|конец|все плохо)/i.test(t)); if (cat.length) defenses.push({ title: 'Катастрофизация', count: cat.length, desc: 'Убеждение: «Если что-то пойдёт не так, случится непоправимое».', examples: cat.slice(0, 2) });
-    return defenses;
+    const beliefs = [];
+
+    // Защиты
+    const mindReading = all.filter(t => /(подумают|думают обо мне|мнение|считают|кажется, что я|осужд|боюсь показаться)/i.test(t)); 
+    if (mindReading.length) defenses.push({ title: 'Чтение мыслей', count: mindReading.length, desc: 'Убеждение: «Я точно знаю, что обо мне думают другие». Высокая чувствительность к чужому мнению.', examples: mindReading.slice(0, 2) });
+    
+    const deval = all.filter(t => /(ничего не получаю|не получаю|все равно|неважно|недостаточно|плохо|неидеальн|обесцен|не умею|не справляюсь|зря)/i.test(t)); 
+    if (deval.length) defenses.push({ title: 'Обесценивание', count: deval.length, desc: 'Убеждение: «Я недостаточно хорош(а)». Склонность обесценивать свои достижения.', examples: deval.slice(0, 2) });
+    
+    const cat = all.filter(t => /(катастроф|ужас|кошмар|пропало|конец|все плохо)/i.test(t)); 
+    if (cat.length) defenses.push({ title: 'Катастрофизация', count: cat.length, desc: 'Убеждение: «Если что-то пойдёт не так, случится непоправимое».', examples: cat.slice(0, 2) });
+
+    // Установки
+    const hyper = all.filter(t => /(ответственн|отвечать|за все|должен|должна|обязан|обязана|надо)/i.test(t)); 
+    if (hyper.length) beliefs.push({ title: 'Гиперответственность', count: hyper.length, desc: 'Установка: «Я отвечаю за всё, что происходит вокруг». Склонность брать на себя лишнюю нагрузку.', examples: hyper.slice(0, 2) });
+
+    return { defenses, beliefs };
 }
 
 function drawChart(pc) {
@@ -88,7 +102,7 @@ function exportToWord() {
     const q4List = subs.map(s => s.q4).filter(t => t && t.trim() !== '');
     const q5List = subs.map(s => s.q5).filter(t => t && t.trim() !== '');
     const themes = analyzeText([...q4List, ...q5List]);
-    const defenses = analyzeDefenses(q4List, q5List);
+    const { defenses, beliefs } = analyzeDefensesAndBeliefs(q4List, q5List);
 
     let html = `
     <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
@@ -110,7 +124,12 @@ function exportToWord() {
             <div class="box"><h3>${d.title} (у ${d.count} чел.)</h3><p>${d.desc}</p><p><i>Примеры:</i></p><ul>${d.examples.map(ex => `<li>«${ex}»</li>`).join('')}</ul></div>
         `).join('') : '<p>Не выявлено.</p>'}
 
-        <h2>4. Список ответов</h2>
+        <h2>4. Ведущие психологические установки</h2>
+        ${beliefs.length > 0 ? beliefs.map(d => `
+            <div class="box"><h3>${d.title} (у ${d.count} чел.)</h3><p>${d.desc}</p><p><i>Примеры:</i></p><ul>${d.examples.map(ex => `<li>«${ex}»</li>`).join('')}</ul></div>
+        `).join('') : '<p>Не выявлено.</p>'}
+
+        <h2>5. Список ответов</h2>
         <table><thead><tr><th>#</th><th>Дата</th><th>Профиль</th><th>Q4</th><th>Q5</th></tr></thead><tbody>
         ${subs.map((s,i) => `<tr><td>${total-i}</td><td>${new Date(s.created_at).toLocaleString('ru-RU')}</td><td>${P[s.profile]?.l}</td><td>${s.q4||'-'}</td><td>${s.q5||'-'}</td></tr>`).join('')}
         </tbody></table>
@@ -130,11 +149,12 @@ function exportToWord() {
 function render(){
   const app=document.getElementById('app');
   
-  if(location.hash==='#admin'){
+  // ИСПРАВЛЕНО: Умный вход в админку, перехватывает и /admin и #admin
+  if(location.pathname.includes('admin') || location.hash === '#admin'){
     if(!window.isAdmin){
         const pass = prompt("Введите пароль администратора:");
         if(pass === 'admin2024'){ window.isAdmin = true; load(); } 
-        else { alert("Неверный пароль"); location.hash = ''; return; }
+        else { alert("Неверный пароль"); window.location.href = window.location.pathname.replace('admin', ''); return; }
     }
 
     const pc={balanced:0,mild:0,moderate:0,intense:0};
@@ -146,7 +166,9 @@ function render(){
         const q4Answers = subs.map(s => s.q4).filter(text => text && text.trim() !== '');
         const q5Answers = subs.map(s => s.q5).filter(text => text && text.trim() !== '');
         const themes = analyzeText([...q4Answers, ...q5Answers]);
-        const defenses = analyzeDefenses(q4Answers, q5Answers);
+        
+        // ИСПРАВЛЕНО: Получаем разделенные защиты и установки
+        const { defenses, beliefs } = analyzeDefensesAndBeliefs(q4Answers, q5Answers);
 
         overviewHTML = `
         <div class="grid md:grid-cols-2 gap-4 mb-4">
@@ -162,6 +184,22 @@ function render(){
                     return `<div class="flex items-center gap-3 mb-3"><span class="w-32 text-sm font-medium">${v.l}</span><div class="flex-1 h-6 bg-gray-100 rounded"><div class="h-full rounded text-white text-xs flex items-center justify-end pr-2" style="width:${Math.max(p,2)}%;background-color:${v.c}">${c}</div></div><span class="text-sm w-12 text-right">${p.toFixed(0)}%</span></div>`;
                 }).join('')}
             </div>
+        </div>
+
+        <div class="bg-orange-50 rounded-xl p-6 shadow-sm mb-4 border-l-4 border-orange-500">
+            <h3 class="font-semibold mb-2 text-lg text-orange-900">🧠 Ведущие психологические установки</h3>
+            <p class="text-sm text-orange-700 mb-4">Алгоритм проанализировал тексты и выявил базовые убеждения (установки).</p>
+            ${beliefs.length > 0 ? `
+                <div class="grid md:grid-cols-2 gap-4">
+                    ${beliefs.map(d => `
+                        <div class="bg-white p-4 rounded-lg border border-orange-100 shadow-sm">
+                            <div class="flex justify-between items-start mb-2"><h4 class="font-bold text-orange-800">${d.title}</h4><span class="bg-orange-100 text-orange-700 text-xs font-bold px-2 py-1 rounded-full">${d.count} чел.</span></div>
+                            <p class="text-sm text-gray-600 mb-3">${d.desc}</p>
+                            <div class="text-xs text-gray-500"><span class="font-semibold block mb-1">Примеры:</span><ul class="list-disc pl-4 space-y-1">${d.examples.map(ex => `<li class="italic">«${ex}»</li>`).join('')}</ul></div>
+                        </div>
+                    `).join('')}
+                </div>
+            ` : '<p class="text-sm text-gray-500 italic">Ярко выраженных установок не найдено.</p>'}
         </div>
 
         <div class="bg-rose-50 rounded-xl p-6 shadow-sm mb-4 border-l-4 border-rose-500">
